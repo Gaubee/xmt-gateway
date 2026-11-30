@@ -176,12 +176,14 @@ async fn login(
         return err(StatusCode::BAD_REQUEST, "账号和密码不能为空");
     }
 
-    // Access-password gate: a single shared password grants admin session.
+    // The shared access password is NOT a substitute for the upstream account.
+    // Signing in with it used to create an admin session with no token and no
+    // cached user info, which made /api/qr return an empty result (no QR code).
     if !st.cfg.access_password.is_empty() && password == st.cfg.access_password {
-        let sess = session::new_session(account.clone(), None, st.cfg.session_hours, true);
-        set_cookie(&cookies, &st, &sess);
-        info!("admin login ok");
-        return ok(json!({"admin": true, "account": account})).into_response();
+        return err(
+            StatusCode::UNAUTHORIZED,
+            "访问密码不是登录密码，请使用小门童 APP 的账号和密码登录",
+        );
     }
 
     let (token, login_ok, msg, user_info) = if st.cfg.manual_token_mode {
@@ -242,6 +244,8 @@ async fn me(State(st): State<AppState>, cookies: Cookies) -> Response {
 #[derive(Serialize)]
 struct QrInfo {
     ewm_code: Option<String>,
+    /// The raw payload that the frontend encodes into a QR image.
+    qr_content: Option<String>,
     qr_url: Option<String>,
     floors: Vec<String>,
     /// Display name (true_name).
@@ -286,10 +290,15 @@ async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
             }
         }
     };
-    let qr_url = info.ewm_code.as_ref().map(|c| st.api.qr_page_url(c));
+    let ewm_code = info.ewm_code.clone();
+    let qr_url = ewm_code.as_ref().map(|c| st.api.qr_page_url(c));
+    // Forward the raw code to the browser; the SPA encodes it locally with a
+    // QR library instead of embedding the upstream ewm.php page in an iframe.
+    let qr_content = ewm_code.clone();
     let communities = community_summary(&info.raw);
     ok(QrInfo {
-        ewm_code: info.ewm_code,
+        ewm_code,
+        qr_content,
         qr_url,
         floors: info.floors,
         display_name: info.display_name,

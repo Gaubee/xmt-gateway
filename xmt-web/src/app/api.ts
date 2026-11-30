@@ -39,6 +39,8 @@ export type Me = { account: string; expires_at: string; is_admin: boolean }
 
 export type QrData = {
   ewm_code: string | null
+  /** Raw payload encoded into the QR image on the client side. */
+  qr_content: string | null
   qr_url: string | null
   floors: string[]
   display_name: string

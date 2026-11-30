@@ -66,9 +66,10 @@ BBS.* / Radio.* / Version.CheckUpdate / Version.AppFeedBack
 ### 1.4 二维码机制（关键）
 
 - `ewm.php?p=<参数>` 实测返回标题为 **“访客二维码”** 的 HTML 页面；参数无效时显示“暂无信息”。
-  → 说明 `p` 是二维码凭证的唯一标识，页面按它渲染二维码。
-- 住户自己的二维码码来自 `User.GetBaseInfo` 返回的 `ewmCode` 字段（APK 内有 `EwmCodeBean`、`getEwmCode`、`checkIsOpenEWM`、`getEWMDateTime` 等模型与方法）。
-- 二维码是否开启由功能开关控制：`isOpenEWM` / `ewm_open`、`isOpenFKEWM` / `fkewm_open`。
+  → DEX 定位表明该 URL 只被 `ShowVisitorQrcodeFragment$5.call()` 引用，即**访客二维码 WebView**，不是住户二维码来源；`p=1` 这类短码实测返回「暂无信息!」。
+- 住户自己的二维码码来自登录响应的 `ewmCode` 字段（实测 `{mj:"", dy:"1"}`），APP 内对应 `EwmCodeBean`。
+- **住户二维码由 APP 本地生成**：DEX 中确认使用 ZXing（`QRCodeWriter.encode` / `MessegeUtil` / `QRCodeUtil.createNewJT_000QRcodeMain` / `produceQRCodeForNewRule`），编码内容是按蓝牙协议拼接的字符串（`$` 开头、`*` 校验和、`\r\n` 结尾，含时间戳、MD5、异或），不是 `ewm.php` 网页地址，也不是单纯的 `dy` 值。
+- 二维码是否开启由功能开关控制：`isOpenEWM` / `ewm_open`、`isOpenFKEWM` / `fkewm_open`、`isOnlyNewQrProtocol`（实测为 `1`）。
 - 二维码有时效属性：`getEWMDateTime`。
 
 ### 1.5 Token 结构（硬编码样本）
@@ -152,8 +153,9 @@ result.info = {
 
 ### 2.4 二维码
 
-- `ewm.php?p=<code>` 是二维码渲染页（标题"访客二维码"），实测 `p=1` 这类短码有效
-- 住户自己的动态电梯码走 `Ajb.GetAjbQrCode`，参数为 `appKey/communityCode/roomCode/startTime/endTime/doorCount/appSecret`；若小区 `IsAJB=0` 则未开通
+- `ewm.php?p=<code>` 是**访客二维码**渲染页（标题"访客二维码"），`p=1` 实测返回「暂无信息!」，并非可用短码
+- 住户自己的动态电梯码走 `Ajb.GetAjbQrCode`，参数为 `appKey/communityCode/roomCode/startTime/endTime/doorCount/appSecret`；若小区 `IsAJB=0` 则未开通（实测该账号 `IsAJB=0`）
+- 住户二维码实际由 APP 本地 ZXing 生成（见 1.4），当前网页版仅把 `ewmCode.dy` 原文编码，尚未复现完整协议
 
 ---
 

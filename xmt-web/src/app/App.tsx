@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { ArrowLeftIcon, LogOutIcon, QrCodeIcon, TicketIcon } from "lucide-react"
+import QRCode from "qrcode"
 import { Badge, Button, Divider, Panel, PanelBody, PanelFoot, Spinner, Stage, Text } from "../system"
 import { api, type LoginInfo, type Me, type QrData, type VisitorResult } from "./api"
 import { Notice, PasswordField, TextField } from "./ui"
@@ -200,6 +201,7 @@ function QrView({
   onLogout: () => void
 }) {
   const [qr, setQr] = useState<QrData | null>(null)
+  const [qrImage, setQrImage] = useState<string | null>(null)
   const [error, setError] = useState("")
 
   useEffect(() => {
@@ -209,6 +211,20 @@ function QrView({
     })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    const content = qr?.qr_content
+    if (!content) { setQrImage(null); return }
+    void QRCode.toDataURL(content, {
+      width: 640,
+      margin: 2,
+      errorCorrectionLevel: "H",
+    }).then((url) => { if (alive) setQrImage(url) }).catch((e) => {
+      if (alive) setError(e instanceof Error ? e.message : "二维码生成失败")
+    })
+    return () => { alive = false }
+  }, [qr])
 
   return (
     <>
@@ -237,16 +253,19 @@ function QrView({
           {!qr && !error ? (
             <div className="s-center"><Spinner /></div>
           ) : null}
-          {qr && qr.qr_url ? (
+          {qr && qr.qr_content && qrImage ? (
             <div className="s-qr">
-              <iframe src={qr.qr_url} title="门禁二维码" className="s-qrframe" />
-              <a href={qr.qr_url} target="_blank" rel="noreferrer" className="s-link">
-                在新窗口打开
+              <img src={qrImage} alt="门禁二维码" className="s-qrimg" />
+              <a href={qrImage} download="menjin-qrcode.png" className="s-link">
+                保存二维码图片
               </a>
+              <Text kind="micro" tone="dim" className="s-qrpayload">
+                二维码原文：{qr.qr_content}
+              </Text>
             </div>
           ) : null}
-          {qr && !qr.qr_url ? (
-            <Notice tone="err">未获取到 ewmCode，请检查后端 config.toml 的字段映射或抓包确认。</Notice>
+          {qr && !qr.qr_content ? (
+            <Notice tone="err">未获取到二维码内容，请使用小门童 APP 的账号密码登录（不是访问密码）。</Notice>
           ) : null}
         </PanelBody>
       </Panel>

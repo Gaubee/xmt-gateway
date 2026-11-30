@@ -52,7 +52,7 @@ cd xmt-web && bun run build   # 输出到 ../dist
 
 编辑 `config.toml`：
 
-- `access_password`：网页访问密码，**公网部署务必改成强密码**
+- `access_password`：旧版共享访问密码。**它不能当登录密码用**——曾导致登录成功但二维码为空；当前会明确拒绝并提示使用小门童账号密码。
 - `manual_token_mode`：账号密码登录暂未调通时设为 `true`，网页密码框直接粘贴抓包 Token
 - `visitor_max_hours` / `visitor_max_uses`：访客二维码上限（已固定 24 小时 / 6 次）
 - 登录参数已实测确认：`p_password="passWd"`、`login_device="1"`、`p_token="userAccessToken"`，改配置即可生效，无需重新编译
@@ -61,10 +61,14 @@ cd xmt-web && bun run build   # 输出到 ../dist
 
 - 账号密码登录（参数可配置）
 - 手动 Token 模式兜底
-- 住户二维码（读取 `ewmCode`，嵌入上游二维码页面）
+- 住户二维码（读取 `ewmCode`，由前端 `qrcode` 库在本地生成图片，不再嵌入上游页面）
 - 楼层权限展示（从用户信息自动提取）
 - 访客二维码（强制上限 24 小时 / 6 次）
 - HMAC 签名的会话 cookie，凭证不落盘、不写日志
+
+### 当前限制（重要）
+
+`ewmCode.dy`（实测为单个数字，如 `1`）只是上游返回的**电梯码值**。APP 真正显示给读头的二维码，是本地按一套蓝牙协议字符串生成的（含时间戳、MD5、异或、校验和，见 `APK接口分析.md`），并非简单把这个码值编码。因此当前前端生成的图片**尚未验证可开梯**；如实测扫不开，需要继续把 APP 的协议算法完整移植到前端。上游 `ewm.php?p=<code>` 经 DEX 定位只用于**访客二维码**的 WebView，且无效参数会显示「暂无信息!」，不是住户二维码来源。
 
 ## API
 
