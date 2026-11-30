@@ -1,142 +1,401 @@
+/* Mobile-first layout for the XiaoMenTong door-access QR app.
+   Design language follows the Kiln dark tokens; this file only adds the
+   app-specific structure and responsive behaviour. */
+
 .s-stage {
+  /* Neutralise the decorative Stage card on small screens — the page itself
+     is the surface, and cards provide the depth. */
+  min-height: 100dvh;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--k-page);
+  display: block;
+}
+
+.s-page {
+  width: 100%;
   max-width: 34rem;
   margin-inline: auto;
-  padding: var(--k-space-8) var(--k-space-4) var(--k-space-16);
+  padding:
+    calc(env(safe-area-inset-top, 0px) + var(--k-space-6))
+    calc(env(safe-area-inset-right, 0px) + var(--k-space-4))
+    calc(env(safe-area-inset-bottom, 0px) + var(--k-space-12))
+    calc(env(safe-area-inset-left, 0px) + var(--k-space-4));
   display: flex;
   flex-direction: column;
   gap: var(--k-space-4);
+  min-height: 100dvh;
 }
 
+/* Login sits comfortably in the upper-middle without a huge dead zone. */
+.s-page--center {
+  justify-content: center;
+  align-items: stretch;
+}
+
+/* ---------- Top bar ---------- */
 .s-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--k-space-3);
-  margin-bottom: var(--k-space-2);
+  min-height: 3rem;
 }
-
 .s-topbar-title {
   display: flex;
   align-items: center;
   gap: var(--k-space-2);
+  min-width: 0;
 }
-
+.s-topbar-name {
+  font: var(--k-type-heading);
+  color: var(--k-text);
+  white-space: nowrap;
+}
 .s-iconbtn {
-  padding-inline: var(--k-space-2);
-  min-width: var(--k-control);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--k-radius-md);
+  background: var(--k-ink-600);
+  box-shadow: inset 0 0 0 1px var(--k-line-strong);
+  color: var(--k-text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.s-iconbtn svg { width: 1.25rem; height: 1.25rem; }
+.s-topbar-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 var(--k-space-3);
+  border: 0;
+  border-radius: var(--k-radius-md);
+  background: var(--k-ink-600);
+  box-shadow: inset 0 0 0 1px var(--k-line-strong);
+  color: var(--k-text-soft);
+  font: var(--k-type-caption);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.s-topbar-action svg { width: 1rem; height: 1rem; }
+
+/* ---------- Brand (login) ---------- */
+.s-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-4);
+  margin: var(--k-space-2) 0 var(--k-space-3);
+}
+.s-brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--k-radius-lg);
+  background: var(--k-accent-wash);
+  box-shadow: inset 0 0 0 1px var(--k-accent);
+  color: var(--k-accent);
+}
+.s-brand-mark svg { width: 1.75rem; height: 1.75rem; }
+.s-brand-copy { min-width: 0; }
+.s-brand-title {
+  margin: 0;
+  font: var(--k-type-heading);
+  letter-spacing: -0.01em;
+}
+.s-brand-subtitle {
+  margin: var(--k-space-1) 0 0;
+  font: var(--k-type-caption);
+  color: var(--k-text-dim);
 }
 
-.s-panel {
-  width: 100%;
+/* ---------- Cards ---------- */
+.s-card {
+  position: relative;
+  padding: var(--k-space-5);
+  border-radius: var(--k-radius-lg);
+  background: var(--k-grain), var(--k-surface);
+  box-shadow:
+    inset 0 1px 0 var(--k-ridge),
+    0 0 0 1px rgb(0 0 0 / 0.28),
+    0 18px 40px -28px rgb(0 0 0 / 0.8);
+}
+.s-card-lead {
+  margin: 0 0 var(--k-space-5);
+  font: var(--k-type-body);
+  color: var(--k-text-soft);
+  line-height: 1.6;
 }
 
-.s-lead {
-  margin-bottom: var(--k-space-4);
+/* ---------- Forms ---------- */
+.s-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-4);
 }
-
+.s-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--k-space-4);
+}
 .s-field {
-  margin-bottom: var(--k-space-4);
   display: block;
+  min-width: 0;
 }
-
 .s-field-label {
   display: block;
   margin-bottom: var(--k-space-2);
+  font: var(--k-type-title);
+  color: var(--k-text);
 }
-
 .s-input {
   width: 100%;
+  min-height: 3rem;
+  padding-inline: var(--k-space-3);
+  border: 0;
+  border-radius: var(--k-radius-md);
+  background: var(--k-well);
+  box-shadow: inset 0 0 0 1px var(--k-line), inset 0 2px 6px rgb(0 0 0 / 0.35);
+  color: var(--k-text);
+  font-size: 1rem; /* >=16px prevents iOS zoom-on-focus */
+  outline: none;
 }
-
+.s-input::placeholder { color: var(--k-text-dim); }
+.s-input:focus { box-shadow: inset 0 0 0 1.5px var(--k-accent); }
 .s-password {
   position: relative;
   display: flex;
   align-items: center;
 }
-
+.s-password .s-input { padding-right: 3.25rem; }
 .s-password-toggle {
-  flex: none;
+  position: absolute;
+  right: var(--k-space-1);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--k-text-dim);
+  cursor: pointer;
 }
+.s-password-toggle svg { width: 1.25rem; height: 1.25rem; }
+.s-submit { margin-top: var(--k-space-2); }
 
-.s-submit {
-  margin-top: var(--k-space-5);
+/* ---------- Buttons ---------- */
+.s-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-space-2);
+  min-height: 3rem;
+  padding: 0 var(--k-space-5);
+  border: 0;
+  border-radius: var(--k-radius-md);
+  font: var(--k-type-title);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--k-fast) var(--k-ease), filter var(--k-fast) linear;
 }
+.s-button:active { transform: scale(0.98); }
+.s-button svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.s-button--block { width: 100%; }
+.s-button--accent {
+  background: var(--k-accent);
+  color: var(--k-on-accent);
+  font-weight: 600;
+}
+.s-button--accent:active { background: var(--k-accent-press); }
+.s-button--key {
+  background: var(--k-key);
+  color: var(--k-on-key);
+  font-weight: 600;
+}
+.s-button--quiet {
+  background: var(--k-ink-600);
+  box-shadow: inset 0 0 0 1px var(--k-line-strong);
+  color: var(--k-text);
+}
+.s-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.s-visitor-cta { margin-top: var(--k-space-1); }
 
+.s-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-space-2);
+  margin: var(--k-space-1) 0 0;
+  font: var(--k-type-caption);
+  color: var(--k-text-dim);
+}
+.s-footnote svg { width: 0.9rem; height: 0.9rem; }
+
+/* ---------- Notices ---------- */
 .s-notice {
-  padding: var(--k-space-3);
+  padding: var(--k-space-3) var(--k-space-4);
+  border: 1px solid var(--k-line);
   border-radius: var(--k-radius-md);
   font: var(--k-type-caption);
+  line-height: 1.5;
   margin-bottom: var(--k-space-4);
-  border: 1px solid var(--k-line);
 }
-
 .s-notice[data-tone="err"] {
   color: var(--k-danger);
-  border-color: var(--k-danger);
-  background: var(--k-ember-900);
+  border-color: color-mix(in srgb, var(--k-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--k-danger) 8%, transparent);
 }
-
 .s-notice[data-tone="ok"] {
   color: var(--k-accent-soft);
   border-color: var(--k-accent);
+  background: var(--k-accent-wash);
 }
 
 .s-center {
   display: flex;
   justify-content: center;
-  padding: var(--k-space-8) 0;
+  padding: var(--k-space-10, 2.5rem) 0;
 }
 
-.s-meta {
+/* ---------- Account card ---------- */
+.s-account { padding-bottom: var(--k-space-4); }
+.s-account-row {
   display: flex;
   align-items: center;
   gap: var(--k-space-3);
-  flex-wrap: wrap;
   margin-bottom: var(--k-space-4);
 }
-
-.s-tags {
+.s-account-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--k-radius-md);
+  background: var(--k-accent-wash);
+  box-shadow: inset 0 0 0 1px var(--k-accent);
+  color: var(--k-accent);
+}
+.s-account-avatar svg { width: 1.25rem; height: 1.25rem; }
+.s-account-main { display: flex; flex-direction: column; gap: var(--k-space-1); min-width: 0; }
+.s-account-id { font: var(--k-type-title); color: var(--k-text); }
+.s-account-expiry {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-space-1);
+  font: var(--k-type-caption);
+  color: var(--k-text-dim);
+}
+.s-account-expiry svg { width: 0.9rem; height: 0.9rem; }
+
+.s-section-head {
+  display: flex;
+  align-items: center;
   gap: var(--k-space-2);
-  margin-top: var(--k-space-2);
+  margin-bottom: var(--k-space-3);
+  font: var(--k-type-label);
+  color: var(--k-text-soft);
+}
+.s-section-head svg { width: 1rem; height: 1rem; color: var(--k-accent-soft); }
+
+.s-floors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--k-space-2);
+}
+.s-floor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--k-space-2) var(--k-space-3);
+  border-radius: var(--k-radius-md);
+  background: var(--k-well);
+  box-shadow: inset 0 0 0 1px var(--k-groove);
+}
+.s-floor-label { font: var(--k-type-micro); color: var(--k-text-dim); }
+.s-floor-value {
+  font: var(--k-type-body);
+  color: var(--k-text);
+  overflow-wrap: anywhere;
 }
 
+/* ---------- QR card ---------- */
+.s-qr-card { padding: var(--k-space-5) var(--k-space-4); }
 .s-qr {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--k-space-3);
+  gap: var(--k-space-4);
 }
-
-.s-qrimg {
-  width: min(22rem, 80vw);
-  height: auto;
-  border: 1px solid var(--k-line);
+.s-qr-frame {
+  width: 100%;
+  max-width: 20rem;
+  padding: var(--k-space-3);
   border-radius: var(--k-radius-lg);
   background: #fff;
-  padding: 0.75rem;
+  box-shadow: 0 14px 40px -18px rgb(0 0 0 / 0.85);
 }
-
-.s-qrpayload {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  font-family: var(--k-font-mono, monospace);
-  text-align: center;
+.s-qrimg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
 }
-
-.s-link {
-  color: var(--k-accent-soft);
+.s-qr-hint {
+  margin: calc(var(--k-space-1) * -1) 0 0;
   font: var(--k-type-caption);
+  color: var(--k-text-dim);
 }
+.s-qr-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--k-space-3);
+  width: 100%;
+  max-width: 20rem;
+}
+.s-qr-actions .s-button { padding-inline: var(--k-space-3); }
 
-.s-result {
-  margin-top: var(--k-space-4);
+.s-payload { width: 100%; max-width: 20rem; }
+.s-payload-toggle {
   display: flex;
-  flex-direction: column;
-  gap: var(--k-space-2);
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--k-space-1);
+  border: 0;
+  background: none;
+  color: var(--k-text-dim);
+  font: var(--k-type-caption);
+  cursor: pointer;
+}
+.s-payload-toggle svg { width: 1rem; height: 1rem; transition: transform var(--k-base) var(--k-ease); }
+.s-payload-toggle svg[data-open="true"] { transform: rotate(180deg); }
+.s-payload-text {
+  display: block;
+  margin-top: var(--k-space-2);
+  padding: var(--k-space-3);
+  border-radius: var(--k-radius-md);
+  background: var(--k-well);
+  color: var(--k-text-soft);
+  font: var(--k-type-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
+/* ---------- Visitor result ---------- */
+.s-result { display: flex; flex-direction: column; gap: var(--k-space-2); margin-top: var(--k-space-4); }
 .s-pre {
   font: var(--k-type-micro);
   color: var(--k-text-dim);
@@ -148,4 +407,27 @@
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* ---------- Desktop: restore a centered, elevated app card ---------- */
+@media (min-width: 48rem) {
+  .s-stage { min-height: 100dvh; padding: var(--k-space-8) var(--k-space-4); background: var(--k-grain), var(--k-page); }
+  .s-page {
+    min-height: auto;
+    padding: var(--k-space-8);
+    border-radius: var(--k-radius-lg);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 28px 60px -40px rgb(0 0 0 / 0.9);
+    background: color-mix(in srgb, var(--k-page) 82%, transparent);
+  }
+  .s-page--center { min-height: 32rem; }
+  .s-floors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .s-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Narrow phones: single-column floor grid, tighter paddings. */
+@media (max-width: 22rem) {
+  .s-page { padding-inline: var(--k-space-3); }
+  .s-card { padding: var(--k-space-4); }
+  .s-floors { grid-template-columns: minmax(0, 1fr); }
+  .s-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
