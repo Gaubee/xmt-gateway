@@ -1,6 +1,7 @@
 mod config;
 mod upstream;
 mod session;
+mod qr_payload;
 
 use axum::{
     extract::{Form, State},
@@ -292,10 +293,37 @@ async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
     };
     let ewm_code = info.ewm_code.clone();
     let qr_url = ewm_code.as_ref().map(|c| st.api.qr_page_url(c));
-    // Forward the raw code to the browser; the SPA encodes it locally with a
-    // QR library instead of embedding the upstream ewm.php page in an iframe.
-    let qr_content = ewm_code.clone();
     let communities = community_summary(&info.raw);
+
+    // Build the exact APP QR payload server-side and hand the raw text to the SPA,
+    // which only renders it into a QR image.
+    let first = info.raw.get("xiaoqu_info").and_then(|x| x.as_array())
+        .and_then(|a| a.first());
+    let qr_content = match first {
+        Some(x) => {
+            let s = |k: &str| x.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let fields = qr_payload::QrFields {
+                card_pwd: s("CardPwd"),
+                lcqx: s("lcqx"),
+                ewm_dy: x.get("ewmCode").and_then(|e| e.get("dy")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                ewm_mj: x.get("ewmCode").and_then(|e| e.get("mj")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                fangjian: s("fangjian"),
+                user_id: s("user_id"),
+                call_method: s("call_method"),
+                minutes: 30, // APP popup uses a fixed 30-minute validity
+            };
+            let now = chrono::Local::now();
+            match qr_payload::build_payload(&fields, &now) {
+                Ok(p) => Some(p),
+                Err(e) => {
+                    warn!("build QR payload failed: {}", e);
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+
     ok(QrInfo {
         ewm_code,
         qr_content,
