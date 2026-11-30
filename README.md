@@ -39,10 +39,12 @@ CONFIG=config.toml ./target/release/xmt-gateway
 
 ```bash
 cp config.example.toml config.toml   # 填入强访问密码
-docker compose up -d                  # 自动拉取 ghcr.io/gaubee/xmt-gateway:latest
+docker compose up -d                  # 自动拉取镜像
 ```
 
-容器只监听 `127.0.0.1:3100`，由前置 nginx（本项目的 `edge` 容器）反向代理到域名 `xmt.gaubee.com`。如需本地构建镜像：`docker compose build`。
+镜像源：GHCR `ghcr.io/gaubee/xmt-gateway:latest`。若服务器直连 `ghcr.io` 拉层出现 `TLS handshake timeout`（国内网络常见），把 `docker-compose.yml` 里的镜像前缀换成南大 GHCR 加速源 `ghcr.nju.edu.cn/gaubee/xmt-gateway:latest`（该源同步公开镜像，速度与稳定性更好）。GHCR 包需设为 public 才能匿名拉取。
+
+容器只监听 `127.0.0.1:3100`，由前置 nginx（本项目的 `edge` 容器，配置挂载在宿主机 `/etc/edge/conf.d/`）反向代理到域名 `xmt.gaubee.com`，复用 `*.gaubee.com` 通配符证书。如需本地构建镜像：`docker compose build`。
 
 ### 开发模式
 
