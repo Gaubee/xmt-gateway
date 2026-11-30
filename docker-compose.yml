@@ -1,0 +1,14 @@
+services:
+  xmt-gateway:
+    # Built by GitHub Actions and published to GHCR — no on-server compilation.
+    image: ghcr.io/gaubee/xmt-gateway:latest
+    container_name: xmt-gateway
+    restart: always
+    environment:
+      CONFIG: /app/config.toml
+      RUST_LOG: info
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+    ports:
+      # Only reachable from localhost; the edge nginx reverse-proxies here.
+      - "127.0.0.1:3100:3000"
