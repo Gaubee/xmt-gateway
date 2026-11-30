@@ -1,0 +1,39 @@
+# 小门童门禁二维码网关 —— 配置
+# 说明：带 "待抓包确认" 注释的字段，需要用 Charles / HttpCanary / mitmproxy
+#       抓一次手机 APP 的真实请求后填入，才能得到完全可用的登录。
+
+# 上游 JSON 网关（ThinkPHP 风格）
+api_base = "https://xmtapi.xiaomentong.cc"
+api_path = "/xiaomentong/server/Main/tikong/"
+
+# 住户二维码网页（APP 内打开的就是这个页面）
+ewm_url = "https://xmtapi.xiaomentong.cc/xiaomentong/ewm.php?p="
+
+user_agent = "okhttp/3.12.0"
+
+# ---- 参数名（已验证 userName 有效）----
+p_service = "service"
+p_username = "userName"
+p_password = "pwd"              # 待抓包确认：登录密码的真实字段名
+p_token = "userToken"           # 待抓包确认：会话 token 的真实字段名
+
+svc_login = "User.Login"
+svc_base_info = "User.GetBaseInfo"
+svc_qrcode = "Ajb.GetAjbQrCode"
+svc_visitor_save = "Version.SaveVisitorQr"
+
+# ---- 手动 Token 模式 ----
+# 如果账号密码登录一时调不通，可改为 true：
+# 此时网页上的「密码」框填从 APP 抓包复制的完整 Token 即可登录。
+manual_token_mode = false
+seed_token = ""
+
+# ---- Web 服务 ----
+# 公网部署务必设置强访问密码！这是网页的第一道门。
+listen = "0.0.0.0:3000"
+access_password = "CHANGE_ME_STRONG_PASSWORD"
+session_hours = 24
+
+# ---- 访客二维码约束（按你的业务规则）----
+visitor_max_hours = 24
+visitor_max_uses = 6

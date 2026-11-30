@@ -1,0 +1,143 @@
+.s-stage {
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: var(--k-space-8) var(--k-space-4) var(--k-space-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-4);
+}
+
+.s-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  margin-bottom: var(--k-space-2);
+}
+
+.s-topbar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+}
+
+.s-iconbtn {
+  padding-inline: var(--k-space-2);
+  min-width: var(--k-control);
+}
+
+.s-panel {
+  width: 100%;
+}
+
+.s-lead {
+  margin-bottom: var(--k-space-4);
+}
+
+.s-field {
+  margin-bottom: var(--k-space-4);
+  display: block;
+}
+
+.s-field-label {
+  display: block;
+  margin-bottom: var(--k-space-2);
+}
+
+.s-input {
+  width: 100%;
+}
+
+.s-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.s-password-toggle {
+  flex: none;
+}
+
+.s-submit {
+  margin-top: var(--k-space-5);
+}
+
+.s-notice {
+  padding: var(--k-space-3);
+  border-radius: var(--k-radius-md);
+  font: var(--k-type-caption);
+  margin-bottom: var(--k-space-4);
+  border: 1px solid var(--k-line);
+}
+
+.s-notice[data-tone="err"] {
+  color: var(--k-danger);
+  border-color: var(--k-danger);
+  background: var(--k-ember-900);
+}
+
+.s-notice[data-tone="ok"] {
+  color: var(--k-accent-soft);
+  border-color: var(--k-accent);
+}
+
+.s-center {
+  display: flex;
+  justify-content: center;
+  padding: var(--k-space-8) 0;
+}
+
+.s-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--k-space-4);
+}
+
+.s-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--k-space-2);
+  margin-top: var(--k-space-2);
+}
+
+.s-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--k-space-3);
+}
+
+.s-qrframe {
+  width: 100%;
+  height: 34rem;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius-lg);
+  background: var(--k-ash-50);
+}
+
+.s-link {
+  color: var(--k-accent-soft);
+  font: var(--k-type-caption);
+}
+
+.s-result {
+  margin-top: var(--k-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-2);
+}
+
+.s-pre {
+  font: var(--k-type-micro);
+  color: var(--k-text-dim);
+  background: var(--k-well);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius-md);
+  padding: var(--k-space-3);
+  max-height: 15rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
