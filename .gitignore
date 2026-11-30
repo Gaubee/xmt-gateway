@@ -15,6 +15,9 @@ yarn-error.log*
 .env.*
 *.env
 config.local.toml
+# Real runtime config (contains access_password / imei) — server-side only.
+# A sanitized config.example.toml is committed instead.
+/config.toml
 
 # Editor / OS
 .DS_Store

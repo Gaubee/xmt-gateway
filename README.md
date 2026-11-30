@@ -8,11 +8,16 @@
 .                    仓库根目录
 ├── src/             Rust 后端源码
 ├── Cargo.toml
-├── config.toml      运行配置（参数名、service、访问密码等）
+├── config.example.toml  配置模板（复制为 config.toml 后填写）
+├── Dockerfile       多阶段构建（Rust 编译 → debian-slim 运行）
+├── docker-compose.yml   生产部署（从 GHCR 拉取镜像）
+├── .github/workflows/docker.yml  GitHub Actions 构建并推送镜像到 GHCR
 ├── dist/            已构建的静态前端（index.html + assets）
 ├── xmt-web/         前端源码（React 19 + TS + Vite + Kiln 设计系统）
 ├── APK接口分析.md   APK 静态分析报告
 └── README.md
+
+> `config.toml` 含真实访问密码，已加入 `.gitignore`，不会提交到仓库。
 ```
 
 ## 快速开始
@@ -27,6 +32,17 @@ CONFIG=config.toml ./target/release/xmt-gateway
 ```
 
 浏览器打开 `http://服务器IP:3000`。Windows 下用 `target\release\xmt-gateway.exe`。
+
+### Docker 部署（推荐）
+
+镜像由 GitHub Actions 构建并推送到 GHCR，服务器零编译：
+
+```bash
+cp config.example.toml config.toml   # 填入强访问密码
+docker compose up -d                  # 自动拉取 ghcr.io/gaubee/xmt-gateway:latest
+```
+
+容器只监听 `127.0.0.1:3100`，由前置 nginx（本项目的 `edge` 容器）反向代理到域名 `xmt.gaubee.com`。如需本地构建镜像：`docker compose build`。
 
 ### 开发模式
 
@@ -50,7 +66,7 @@ cd xmt-web && bun run build   # 输出到 ../dist
 
 ## 配置
 
-编辑 `config.toml`：
+首次部署先复制模板：`cp config.example.toml config.toml`，然后编辑：
 
 - `access_password`：旧版共享访问密码。**它不能当登录密码用**——曾导致登录成功但二维码为空；当前会明确拒绝并提示使用小门童账号密码。
 - `manual_token_mode`：账号密码登录暂未调通时设为 `true`，网页密码框直接粘贴抓包 Token
