@@ -11,11 +11,15 @@ ewm_url = "https://xmtapi.xiaomentong.cc/xiaomentong/ewm.php?p="
 
 user_agent = "okhttp/3.12.0"
 
-# ---- 参数名（已验证 userName 有效）----
+# ---- 参数名（已通过实测 + DEX 注解解析确认）----
 p_service = "service"
 p_username = "userName"
-p_password = "pwd"              # 待抓包确认：登录密码的真实字段名
-p_token = "userToken"           # 待抓包确认：会话 token 的真实字段名
+p_password = "passWd"           # 实测确认（注意大小写 passWd）
+p_token = "userAccessToken"     # 登录 info 中的 JWT，用于后续接口
+login_device = "1"              # 关键：1 才会返回完整 info（token/ewmCode/小区）
+imei = "864153051234567"        # 设备标识
+code = ""                       # 验证码字段：普通登录传空即可（不是真验证码）
+lan = "zh"
 
 svc_login = "User.Login"
 svc_base_info = "User.GetBaseInfo"

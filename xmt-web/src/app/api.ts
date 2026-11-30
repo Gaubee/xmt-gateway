@@ -41,7 +41,16 @@ export type QrData = {
   ewm_code: string | null
   qr_url: string | null
   floors: string[]
-  raw: unknown
+  display_name: string
+  communities: Array<{
+    name: string | null
+    menpai: string | null
+    fangjian: string | null
+    lcqx: string | null
+    rlcqx: string | null
+    qrcodetime: string | null
+    qrcodenumber: string | null
+  }>
 }
 
 export type VisitorResult = {

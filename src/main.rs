@@ -13,7 +13,8 @@ use config::Config;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use session::Session;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tower_cookies::{cookie::SameSite, Cookie, CookieManagerLayer, Cookies};
 use tracing::{info, warn};
 use upstream::Upstream;
@@ -25,6 +26,9 @@ struct AppState {
     cfg: Arc<Config>,
     api: Arc<Upstream>,
     secret: Arc<String>,
+    /// Caches the user info returned at login (keyed by account) so /qr does
+    /// not need to re-fetch from upstream (those endpoints return 2001).
+    info_cache: Arc<Mutex<HashMap<String, upstream::UserInfo>>>,
 }
 
 #[derive(Serialize)]
@@ -69,6 +73,7 @@ async fn main() -> anyhow::Result<()> {
         cfg: Arc::new(cfg),
         api: Arc::new(Upstream::new(Config::load(&cfg_path)?)),
         secret: Arc::new(secret),
+        info_cache: Arc::new(Mutex::new(HashMap::new())),
     };
 
     // Frontend is served from the same origin (Rust serves dist/), and the Vite
@@ -179,23 +184,31 @@ async fn login(
         return ok(json!({"admin": true, "account": account})).into_response();
     }
 
-    let (token, login_ok, msg) = if st.cfg.manual_token_mode {
-        (Some(password.clone()), true, "已使用手动 Token 模式".to_string())
+    let (token, login_ok, msg, user_info) = if st.cfg.manual_token_mode {
+        (Some(password.clone()), true, "已使用手动 Token 模式".to_string(), None)
     } else {
         match st.api.login(&account, &password).await {
             Ok(res) => {
-                info!("upstream login code={:?} msg={}", res.code, res.msg);
-                (res.token.clone(), res.ok, res.msg)
+                info!("upstream login code={:?} msg={} has_info={}", res.code, res.msg,
+                      res.info.ewm_code.is_some());
+                (res.token.clone(), res.ok, res.msg, Some(res.info))
             }
             Err(e) => {
                 warn!("login request failed: {}", e);
-                (None, false, format!("上游请求失败：{}", e))
+                (None, false, format!("上游请求失败：{}", e), None)
             }
         }
     };
 
     if !(login_ok || st.cfg.manual_token_mode) {
         return err(StatusCode::UNAUTHORIZED, &format!("登录失败：{}", msg));
+    }
+
+    // Cache user info for the /qr endpoint.
+    if let Some(ui) = user_info {
+        if let Ok(mut c) = st.info_cache.lock() {
+            c.insert(account.clone(), ui);
+        }
     }
 
     let sess = session::new_session(account.clone(), token, st.cfg.session_hours, false);
@@ -231,20 +244,57 @@ struct QrInfo {
     ewm_code: Option<String>,
     qr_url: Option<String>,
     floors: Vec<String>,
-    raw: Value,
+    /// Display name (true_name).
+    display_name: String,
+    /// Sanitized community summary — never expose token / id-card / raw fields.
+    communities: Vec<Value>,
+}
+
+/// Build a safe, minimal community summary for the browser.
+fn community_summary(info: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    if let Some(xq) = info.get("xiaoqu_info").and_then(|x| x.as_array()) {
+        for item in xq {
+            let pick = |k: &str| item.get(k).cloned().unwrap_or(Value::Null);
+            out.push(json!({
+                "name": pick("xiaoqu_name"),
+                "menpai": pick("menpai"),
+                "fangjian": pick("fangjian"),
+                "lcqx": pick("lcqx"),
+                "rlcqx": pick("rlcqx"),
+                "qrcodetime": pick("qrcodetime"),
+                "qrcodenumber": pick("qrcodenumber"),
+            }));
+        }
+    }
+    out
 }
 
 async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
     let sess = match require_auth(&st, &cookies) { Ok(s) => s, Err(e) => return e };
-    let info = match st.api.get_base_info(&sess.account, sess.token.as_deref()).await {
-        Ok(i) => i,
-        Err(e) => {
-            warn!("get_base_info failed: {}", e);
-            return err(StatusCode::BAD_GATEWAY, &format!("获取用户信息失败：{}", e));
+
+    // Prefer info captured at login (upstream GetBaseInfo returns code 2001).
+    let cached = st.info_cache.lock().ok()
+        .and_then(|c| c.get(&sess.account).cloned());
+    let info = match cached {
+        Some(i) => i,
+        None => match st.api.get_base_info(&sess.account, sess.token.as_deref()).await {
+            Ok(i) => i,
+            Err(e) => {
+                warn!("get_base_info failed: {}", e);
+                return err(StatusCode::BAD_GATEWAY, &format!("获取用户信息失败：{}", e));
+            }
         }
     };
     let qr_url = info.ewm_code.as_ref().map(|c| st.api.qr_page_url(c));
-    ok(QrInfo { ewm_code: info.ewm_code, qr_url, floors: info.floors, raw: info.raw }).into_response()
+    let communities = community_summary(&info.raw);
+    ok(QrInfo {
+        ewm_code: info.ewm_code,
+        qr_url,
+        floors: info.floors,
+        display_name: info.display_name,
+        communities,
+    }).into_response()
 }
 
 #[derive(Debug, Deserialize)]

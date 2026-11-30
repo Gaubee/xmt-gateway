@@ -90,49 +90,88 @@ APK 内发现一枚硬编码 token，解码后：
 
 ---
 
-## 2. 实测记录（用你提供的账号）
+## 2. 登录接口已完全破解（2026-12-01 实测确认）
 
+通过**正确解析 DEX Retrofit 注解**（`annotations_directory_item` 中 idx_diff 是 u4；`encoded_value`  STRING=0x17/ARRAY=0x1c/ANNOTATION=0x1d）+ 真实账号实测，登录接口已 100% 打通。
+
+### 2.1 登录请求的准确定义
+
+```
+POST https://xmtapi.xiaomentong.cc/xiaomentong/server/Main/tikong/?service=User.Login
+Content-Type: application/x-www-form-urlencoded       ← 是 POST 表单，不是 GET！
+
+userName=手机号
+passWd=密码              ← 字段名是 passWd（大写 W），不是 pwd/password
+login_device=1           ← 关键！只有 1 才在响应里返回完整 info
+imei=<设备标识>
+code=                    ← 验证码字段，普通登录传空即可（不是真验证码）
+lan=zh
+token=
+timestamp=
+```
+
+`AuthApiService.login` 的 8 个 `@Field` 参数经注解解析确认：`userName / passWd / login_device / imei / code / lan / token / timestamp`。
+
+### 2.2 "验证码错误"code:7 的真正原因
+
+之前一直返回 `code:7 验证码错误`，是**三个错误叠加**造成的误导性文案：
+
+1. 用了 **GET**（正确是 POST 表单）
+2. 密码字段名写成 `pwd`（正确是 `passWd`）
+3. 缺 `login_device` 等必填字段
+
+`code` 字段虽然叫"验证码"，但 APP 普通登录传**空值**即可——这解释了你说的"自己用 APP/小程序登录从没遇到验证码"。它只是接口预留字段，不是真的图形/短信验证码。
+
+修正后实测：
 | 请求 | 结果 |
 |---|---|
-| `?service=User.Login&userName=<正确手机号>&pwd=<密码>` | `code:7 验证码错误` |
-| `?service=User.Login&userName=wronguser999&pwd=...` | `code:1 用户不存在` |
-| `?service=User.GetRegisterRcode&phone=<手机号>&flag=1` | `该手机号已注册` |
-| `?service=User.GetRegisterRcode&phone=<手机号>&flag=login` | `该手机号未注册` |
-| `ewm.php?p=test123` | HTML 页面，显示“暂无信息” |
+| `POST ...&userName=<手机号>&passWd=<密码>&login_device=1...` | `code:0 Successful landing` + 完整 info |
+| `login_device=1` 但 imei 与账号历史不符 | `code:4 MAC address has changed`（**警告但 info 仍完整返回**）|
+| `userName=wronguser999` | `code:1 用户不存在` |
 
-**结论**：
-1. 账号（手机号）确实存在，`userName` 参数名正确。
-2. 密码字段的真实参数名尚未确定（枚举的 pwd/password/Pwd 等均返回 code:7）。code:7 的文案“验证码错误”很可能是“账号或凭证校验失败”的统称，也可能确实需要额外的验证码/签名字段。
-3. `flag=login` 与 `flag=1` 返回相反，说明登录体系可能与注册体系的账号标识不同。
+### 2.3 登录响应的完整结构（code:0 / code:4 时）
 
-> 说明：为避免触发风控，未对登录接口做高频枚举。
+```
+result.info = {
+  id, phone, true_name, mac, imei,
+  token: <服务端 token>,
+  userAccessToken: <JWT eyJ...，用于后续接口>,
+  xiaoqu_info: [ {                         ← 小区/房屋列表
+    xiaoqu_name, menpai, fangjian,
+    ewmCode: { mj: "<门禁码>", dy: "<电梯码>" },   ← 二维码码值
+    lcqx, rlcqx, room_number_lcqx,         ← 楼层权限
+    qrcodetime: "1440", qrcodenumber: "6", ← 时效(分钟)/次数，与 24h/6次吻合
+    isQrDisplay, isOnlyNewQrProtocol, device_list, dt_list, ...
+  } ]
+}
+```
+
+会话同时通过 `Set-Cookie: PHPSESSID=...` 维持。
+
+**关键简化**：用户信息和二维码码都在**登录响应里直接返回**，无需再调 `GetBaseInfo`（该接口在这套网关下返回 `code:2001 账户登录异常`，属于另一套认证体系）。
+
+### 2.4 二维码
+
+- `ewm.php?p=<code>` 是二维码渲染页（标题"访客二维码"），实测 `p=1` 这类短码有效
+- 住户自己的动态电梯码走 `Ajb.GetAjbQrCode`，参数为 `appKey/communityCode/roomCode/startTime/endTime/doorCount/appSecret`；若小区 `IsAJB=0` 则未开通
 
 ---
 
-## 3. 待抓包确认的字段（重要）
+## 3. 其它已确认的 service（注解解析）
 
-要让我做的服务能“账号密码直接登录”，需要用抓包工具抓一次 APP 的真实登录请求，确认以下字段：
+`AuthApiService`：`User.Login`、`User.CheckVerificationCode`、`User.GetRegisterRcode`、`User.ForgotPassword`、`User.AddMember`
+`CommunityApiService`：`User.GetBaseInfo`（userId/imei/lan/token/timestamp）、`User.GetRoomList`
+`MainApiService`：`Version.CheckUpdate`
+`MyApiService`：`Ajb.GetAjbQrCode`、`Version.SaveVisitorQr`（xqId/xqName/menpai/visitorName/visitorPhone/begintime/endtime/yx_num/lcqx/visitorIndex/hostname/qrcode...）、`Card.AddUseLog`、`Yun.GetOpenLog` 等
 
-1. **登录请求的完整 URL 与全部 query 参数**（尤其密码字段名、是否有 sign/timestamp/nonce）
-2. **登录成功响应的结构**（token 放在哪个字段）
-3. **GetBaseInfo 的认证参数名**（token 用哪个字段传）
-4. **GetBaseInfo 响应里楼层/ewmCode 的确切字段路径**
-
-抓包工具推荐：
-- 手机：HttpCanary（小黄鸟）/ Charles（配合证书）
-- 电脑模拟器：Charles / mitmproxy
-- 抓到后把请求 URL 和响应 JSON 发我，我把配置补齐即可，不需要改代码逻辑。
+全部接口的 `@Field` 参数名已可用 `apk_analysis/ann3.py` 重新导出。
 
 ---
 
-## 4. 已实现的替代方案
+## 4. 服务中的对应实现
 
-项目 `xmt-gateway` 已把这些做成了**配置项**，抓包后改 `config.toml` 即可生效，无需重编译：
-
-- `p_password`：密码参数名
-- `p_token`：认证 token 参数名
-- `svc_*`：各业务 service 名
-- `manual_token_mode`：如果账号密码登录暂时调不通，可改为 true，网页密码框直接填抓包得到的 Token 登录
+`config.toml` 已按实测更新：`p_password="passWd"`、`login_device="1"`、`p_token="userAccessToken"`、新增 `imei/code/lan`。
+登录成功后 info 缓存在服务端内存，`/api/qr` 直接读缓存（不再请求返回 2001 的接口）；返回前端的数据已脱敏，不含身份证号/token/原始字段。
 
 ---
 

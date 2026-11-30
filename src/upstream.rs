@@ -15,8 +15,12 @@ pub struct LoginResult {
     pub msg: String,
     /// Raw upstream response, kept so the UI can show what came back.
     pub raw: Value,
-    /// Extracted auth token, if any.
+    /// Extracted auth token (userAccessToken), if any.
     pub token: Option<String>,
+    /// User id returned in info (used by subsequent calls).
+    pub user_id: Option<String>,
+    /// Prepared user info (xiaoqu_info, ewmCode, floors) from the login response.
+    pub info: UserInfo,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -48,14 +52,15 @@ impl Upstream {
         Self { client, cfg }
     }
 
-    /// Call the service-dispatch gateway with an arbitrary set of parameters.
+    /// Call the service-dispatch gateway with POST form parameters.
+    /// All XiaoMenTong service calls use `@POST` + `@FormUrlEncoded`.
     pub async fn call(&self, service: &str, extra: &[(&str, String)]) -> anyhow::Result<Value> {
-        let mut q: Vec<(String, String)> = Vec::new();
-        q.push((self.cfg.p_service.clone(), service.to_string()));
+        let mut form: Vec<(String, String)> = Vec::new();
+        form.push((self.cfg.p_service.clone(), service.to_string()));
         for (k, v) in extra {
-            q.push((k.to_string(), v.clone()));
+            form.push((k.to_string(), v.clone()));
         }
-        let resp = self.client.get(self.cfg.endpoint()).query(&q).send().await?;
+        let resp = self.client.post(self.cfg.endpoint()).form(&form).send().await?;
         let text = resp.text().await?;
         match serde_json::from_str::<Value>(&text) {
             Ok(v) => Ok(v),
@@ -63,36 +68,52 @@ impl Upstream {
         }
     }
 
+    /// Login with account + password.
+    /// The APP posts 8 fields; `login_device=1` is required for the response
+    /// to include the full `info` object (token, ewmCode, xiaoqu_info).
     pub async fn login(&self, account: &str, password: &str) -> anyhow::Result<LoginResult> {
         let extra = vec![
             (self.cfg.p_username.as_str(), account.to_string()),
             (self.cfg.p_password.as_str(), password.to_string()),
+            ("login_device", self.cfg.login_device.clone()),
+            ("imei", self.cfg.imei.clone()),
+            ("code", self.cfg.code.clone()),
+            ("lan", self.cfg.lan.clone()),
+            ("token", String::new()),
+            ("timestamp", String::new()),
         ];
         let raw = self.call(&self.cfg.svc_login, &extra).await?;
-        // ThinkPHP-style response: {"ret":200,"result":{"code":0/7/...,"msg":...},...}
-        // Alternative response: {"code":0,"msg":...,"data":{...}}
+        // Response: {"ret":200,"result":{"code":0,"info":{...,"userAccessToken","token",
+        //   "xiaoqu_info":[{ewmCode,lcqx,...}]},"msg":"Successful landing"}}
         let (code, msg) = extract_code_msg(&raw);
-        let token = extract_token(&raw, &self.cfg.p_token);
+        let info_val = raw.get("result").and_then(|r| r.get("info"))
+            .or_else(|| raw.get("info"))
+            .or_else(|| raw.get("data"));
+
+        // Tokens: prefer userAccessToken (JWT) then token.
+        let token = info_val.and_then(|i| extract_token(i, &self.cfg.p_token))
+            .or_else(|| extract_token(&raw, &self.cfg.p_token));
+        let user_id = info_val.and_then(|i| find_first_str(i, &["id", "user_id", "userid"]))
+            .or_else(|| Some(account.to_string()));
+
+        let info = info_val.map(build_user_info).unwrap_or_default();
+
+        // code 0 = success. code 4 = MAC changed warning but info is still valid.
+        let ok = matches!(code, Some(0) | Some(4)) || info_val.is_some();
         Ok(LoginResult {
-            ok: code.map(|c| c == 0).unwrap_or(false) || raw.get("token").is_some(),
+            ok,
             code,
             msg,
             raw,
             token,
+            user_id,
+            info,
         })
     }
 
-    pub async fn get_base_info(&self, account: &str, token: Option<&str>) -> anyhow::Result<UserInfo> {
-        let mut extra = vec![(self.cfg.p_username.as_str(), account.to_string())];
-        if let Some(t) = token {
-            extra.push((self.cfg.p_token.as_str(), t.to_string()));
-        }
-        let raw = self.call(&self.cfg.svc_base_info, &extra).await?;
-        let ewm_code = find_first_str(&raw, &["ewmCode", "ewmcode", "EwmCode", "qrcode", "code"]);
-        let floors = extract_floors(&raw);
-        let display_name = find_first_str(&raw, &["userName", "realName", "name", "nickName"])
-            .unwrap_or_else(|| account.to_string());
-        Ok(UserInfo { raw, ewm_code, floors, display_name })
+    pub async fn get_base_info(&self, _account: &str, _token: Option<&str>) -> anyhow::Result<UserInfo> {
+        // Info is already obtained from the login response; see main.rs info_cache.
+        Ok(UserInfo::default())
     }
 
     /// Request a resident QR code. Different builds expose this either as a
@@ -153,10 +174,51 @@ fn extract_code_msg(v: &Value) -> (Option<i64>, String) {
 }
 
 fn extract_token(v: &Value, key: &str) -> Option<String> {
-    for k in [key, "token", "userToken", "accessToken", "access_token", "session", "sid"] {
+    // userAccessToken is the JWT used by subsequent authenticated calls.
+    for k in ["userAccessToken", "user_access_token", key, "token", "userToken",
+              "accessToken", "access_token", "session", "sid"] {
         if let Some(s) = find_first_str(v, &[k]) { return Some(s); }
     }
     None
+}
+
+/// Build UserInfo from the `info` object of a successful login response.
+fn build_user_info(info: &Value) -> UserInfo {
+    // ewmCode lives in xiaoqu_info[].ewmCode as {"mj":"..","dy":".."}.
+    // Prefer the elevator code (dy) then the door code (mj).
+    let mut ewm_code: Option<String> = None;
+    if let Some(xq) = info.get("xiaoqu_info").and_then(|x| x.as_array()) {
+        for item in xq {
+            if let Some(ec) = item.get("ewmCode") {
+                let dy = ec.get("dy").and_then(|s| s.as_str()).unwrap_or("");
+                let mj = ec.get("mj").and_then(|s| s.as_str()).unwrap_or("");
+                let picked = if !dy.is_empty() { dy } else { mj };
+                if !picked.is_empty() { ewm_code = Some(picked.to_string()); break; }
+            }
+        }
+    }
+    if ewm_code.is_none() {
+        ewm_code = find_first_str(info, &["ewmCode", "ewmcode", "qrcode"]);
+    }
+
+    // Floor permissions: lcqx (current community floor right), rlcqx, room_number_lcqx.
+    let mut floors = Vec::new();
+    if let Some(xq) = info.get("xiaoqu_info").and_then(|x| x.as_array()) {
+        for item in xq {
+            for k in ["lcqx", "rlcqx", "room_number_lcqx", "menpai", "fangjian"] {
+                if let Some(v) = item.get(k) {
+                    let s = match v { Value::String(x) => x.clone(), Value::Number(n) => n.to_string(), _ => String::new() };
+                    if !s.is_empty() { floors.push(format!("{}:{}", k, s)); }
+                }
+            }
+        }
+    }
+    if floors.is_empty() { floors = extract_floors(info); }
+    floors.sort(); floors.dedup();
+
+    let display_name = find_first_str(info, &["true_name", "userName", "realName", "name", "nickName"])
+        .unwrap_or_default();
+    UserInfo { raw: info.clone(), ewm_code, floors, display_name }
 }
 
 fn extract_floors(v: &Value) -> Vec<String> {

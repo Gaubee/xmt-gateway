@@ -22,6 +22,14 @@ pub struct Config {
     pub p_username: String,
     /// Parameter carrying the password
     pub p_password: String,
+    /// Login device type. "1" returns full user info including token/ewmCode.
+    pub login_device: String,
+    /// Device identifier sent with login and info calls
+    pub imei: String,
+    /// Verification-code field (empty for normal login; not a real captcha)
+    pub code: String,
+    /// Language field
+    pub lan: String,
     /// Service name used for login
     pub svc_login: String,
     /// Service name used to fetch user base info (contains ewmCode, floors)
@@ -61,8 +69,11 @@ impl Default for Config {
 
             p_service: "service".to_string(),
             p_username: "userName".to_string(),
-            // Not yet confirmed from static analysis; override from config.toml
-            p_password: "pwd".to_string(),
+            p_password: "passWd".to_string(),
+            login_device: "1".to_string(),
+            imei: "864153051234567".to_string(),
+            code: String::new(),
+            lan: "zh".to_string(),
             svc_login: "User.Login".to_string(),
             svc_base_info: "User.GetBaseInfo".to_string(),
             svc_qrcode: "Ajb.GetAjbQrCode".to_string(),

@@ -55,7 +55,7 @@ cd xmt-web && bun run build   # 输出到 ../dist
 - `access_password`：网页访问密码，**公网部署务必改成强密码**
 - `manual_token_mode`：账号密码登录暂未调通时设为 `true`，网页密码框直接粘贴抓包 Token
 - `visitor_max_hours` / `visitor_max_uses`：访客二维码上限（已固定 24 小时 / 6 次）
-- `p_password` / `p_token` 等参数名：待抓包确认后填入，改配置即可生效，无需重新编译
+- 登录参数已实测确认：`p_password="passWd"`、`login_device="1"`、`p_token="userAccessToken"`，改配置即可生效，无需重新编译
 
 ## 功能
 
@@ -78,9 +78,15 @@ cd xmt-web && bun run build   # 输出到 ../dist
 | GET | `/api/qr` | 二维码数据 |
 | POST | `/api/visitor` | 生成访客二维码 `{hours, uses, note}` |
 
-## 待办：抓包补全参数
+## 登录接口（已实测打通，无需抓包）
 
-账号密码登录的密码字段名尚未从静态分析确定。用 HttpCanary / Charles / mitmproxy 抓一次 APP 真实登录请求，把完整 query 和响应 JSON 填进 `config.toml` 的 `p_password` / `p_token` 等字段即可，无需改代码。详见 `APK接口分析.md`。
+登录是 **POST 表单**（不是 GET），关键参数：`userName`(手机号)、`passWd`(注意大写 W)、`login_device=1`、`imei`、`code`(传空，非真实验证码)、`lan`、`token`、`timestamp`。
+
+- 之前 `code:7 验证码错误` 是误导文案：实际是用了 GET + 密码字段名错误 + 缺必填字段三者叠加；`code` 字段普通登录传空即可。
+- `login_device=1` 时登录响应 `result.info` 直接返回完整用户信息：`token`、`userAccessToken`(JWT)、`xiaoqu_info`(含 `ewmCode` 电梯/门禁码、`lcqx/rlcqx` 楼层权限、`qrcodetime/qrcodenumber` 时效次数)。
+- 会话同时用 `Set-Cookie: PHPSESSID` 维持。`GetBaseInfo` 在本网关返回 2001（另一套认证），因此 info 在登录时缓存到服务端内存，`/api/qr` 直接读缓存；返回前端的数据已脱敏。
+
+完整逆向过程见 `APK接口分析.md` 第 2、3 节。
 
 ## 安全提醒
 
