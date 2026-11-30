@@ -4,16 +4,13 @@
 FROM rust:1-slim-bookworm AS builder
 WORKDIR /build
 
-# Cache dependencies: copy manifests first, build a dummy to warm the cache.
+# Build real sources. We intentionally avoid the "dummy main.rs" trick: it
+# produced an empty fn main(){} binary that got cached and shipped to users.
+# CACHEBUST is passed from CI (commit sha) so this layer can never reuse a
+# stale binary from the GHA cache.
+ARG CACHEBUST=local
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src && \
-    echo 'fn main() {}' > src/main.rs && \
-    cargo build --release && \
-    rm -rf src target/release/xmt-gateway
-
-# Copy real sources and rebuild (incremental, deps cached).
 COPY src ./src
-COPY dist ./dist
 RUN cargo build --release
 
 # ---------- runtime stage ----------
@@ -25,7 +22,8 @@ RUN apt-get update && \
 ENV TZ=Asia/Shanghai
 
 COPY --from=builder /build/target/release/xmt-gateway /app/xmt-gateway
-COPY --from=builder /build/dist /app/dist
+# Pre-built frontend (xmt-web `npm run build`) is copied straight from context.
+COPY dist /app/dist
 # config.toml is provided via bind mount at runtime (never baked into the image).
 
 EXPOSE 3000
