@@ -25,6 +25,8 @@ svc_login = "User.Login"
 svc_base_info = "User.GetBaseInfo"
 svc_qrcode = "Ajb.GetAjbQrCode"
 svc_visitor_save = "Version.SaveVisitorQr"
+svc_visitor_index = "Version.GetVisitorIndex"   # 访客二维码：先取索引(indexes/circle)
+sign_secret = "xiaomentong@AAbbCCddEEff1123"     # 业务接口签名密钥（SortUtil.getToken）
 
 # ---- 手动 Token 模式 ----
 # 如果账号密码登录一时调不通，可改为 true：

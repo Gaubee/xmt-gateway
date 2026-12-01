@@ -247,6 +247,11 @@ struct QrInfo {
     ewm_code: Option<String>,
     /// The raw payload that the frontend encodes into a QR image.
     qr_content: Option<String>,
+    /// When this payload was generated (Unix seconds) and how long it stays valid.
+    /// The APP regenerates the payload each time the QR popup opens (30 min validity),
+    /// so the browser must refresh before `generated_at + valid_seconds`.
+    generated_at: i64,
+    valid_seconds: i64,
     qr_url: Option<String>,
     floors: Vec<String>,
     /// Display name (true_name).
@@ -297,6 +302,14 @@ async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
 
     // Build the exact APP QR payload server-side and hand the raw text to the SPA,
     // which only renders it into a QR image.
+    // The APP regenerates the payload every time the QR popup opens, with a
+    // fixed 30-minute validity (MyQRcodePop: getEndDateTime(now, "30")).
+    // We generate a fresh payload on EVERY /api/qr call so the browser can
+    // simply re-request to refresh, and tell the client when it expires.
+    let validity_minutes = 30i64;
+    let now = chrono::Local::now();
+    let generated_at = now.timestamp();
+    let valid_seconds = validity_minutes * 60;
     let first = info.raw.get("xiaoqu_info").and_then(|x| x.as_array())
         .and_then(|a| a.first());
     let qr_content = match first {
@@ -310,9 +323,8 @@ async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
                 fangjian: s("fangjian"),
                 user_id: s("user_id"),
                 call_method: s("call_method"),
-                minutes: 30, // APP popup uses a fixed 30-minute validity
+                minutes: validity_minutes,
             };
-            let now = chrono::Local::now();
             match qr_payload::build_payload(&fields, &now) {
                 Ok(p) => Some(p),
                 Err(e) => {
@@ -327,6 +339,8 @@ async fn qr(State(st): State<AppState>, cookies: Cookies) -> Response {
     ok(QrInfo {
         ewm_code,
         qr_content,
+        generated_at,
+        valid_seconds,
         qr_url,
         floors: info.floors,
         display_name: info.display_name,
@@ -347,6 +361,11 @@ struct VisitorResult {
     msg: String,
     hours: i64,
     uses: i64,
+    /// Raw payload the frontend encodes into a QR image (same $OPEN protocol).
+    qr_content: Option<String>,
+    /// Human-readable validity window.
+    valid_until: Option<String>,
+    /// Raw upstream response (for diagnostics).
     upstream: Value,
 }
 
@@ -359,27 +378,91 @@ async fn visitor(
     let hours = body.hours.clamp(1, st.cfg.visitor_max_hours);
     let uses = body.uses.clamp(1, st.cfg.visitor_max_uses);
 
-    let mut extra: Vec<(&str, String)> = vec![
-        (st.cfg.p_username.as_str(), sess.account.clone()),
-        ("hour", hours.to_string()),
-        ("validTime", hours.to_string()),
-        ("uses", uses.to_string()),
-        ("num", uses.to_string()),
-    ];
-    if let Some(t) = sess.token.as_deref() {
-        extra.push((st.cfg.p_token.as_str(), t.to_string()));
-    }
-    let upstream = match st.api.call(&st.cfg.svc_visitor_save, &extra).await {
-        Ok(v) => v,
-        Err(e) => {
-            warn!("visitor submit failed: {}", e);
-            json!({"error": e.to_string()})
+    // Get the cached login info (contains xiaoqu_id, CardPwd, floors, etc.).
+    let info = st.info_cache.lock().ok()
+        .and_then(|c| c.get(&sess.account).cloned())
+        .unwrap_or_default();
+    let xq = info.raw.get("xiaoqu_info").and_then(|x| x.as_array())
+        .and_then(|a| a.first());
+    let xq_id = xq.and_then(|x| x.get("xiaoqu_id").and_then(|v| v.as_str()))
+        .or_else(|| xq.and_then(|x| x.get("id").and_then(|v| v.as_str())))
+        .unwrap_or("").to_string();
+
+    let now = chrono::Local::now();
+    // APP: getVisitorIndex uses yxq_time = now + (hours*60) minutes, "yyyy-MM-dd HH:mm:ss".
+    let end_dt = now + chrono::Duration::hours(hours);
+    let yxq_time = end_dt.format("%Y-%m-%d %H:%M:%S").to_string();
+
+    let upstream = if xq_id.is_empty() {
+        json!({"ret": 0, "msg": "未找到小区ID (xiaoqu_id)"})
+    } else {
+        match st.api.get_visitor_index(&xq_id, &yxq_time).await {
+            Ok(v) => v,
+            Err(e) => {
+                warn!("get_visitor_index failed: {}", e);
+                json!({"ret": 0, "msg": format!("获取访客索引失败：{}", e)})
+            }
         }
     };
-    let msg = if upstream.get("result").is_some() || upstream.get("code").and_then(|c| c.as_i64()).map(|c| c == 0 || c == 200).unwrap_or(false) {
-        "已提交上游".to_string()
+
+    // Parse ret/code. APP expects ret==200 && result.code==0 with info.{indexes,circle}.
+    let ret = upstream.get("ret").and_then(|v| v.as_i64()).unwrap_or(0);
+    let code = upstream.get("result").and_then(|r| r.get("code")).and_then(|v| v.as_i64()).unwrap_or(-1);
+    let success = ret == 200 && code == 0;
+
+    let mut qr_content = None;
+    let mut msg = if success {
+        "访客二维码已生成".to_string()
     } else {
-        "上游未确认，请抓包核对 Version.SaveVisitorQr 参数".to_string()
+        upstream.get("msg").and_then(|v| v.as_str()).unwrap_or("上游未确认").to_string()
     };
-    ok(VisitorResult { ok: true, msg, hours, uses, upstream }).into_response()
+
+    if success {
+        let info_val = upstream.get("result").and_then(|r| r.get("info"));
+        let indexes = info_val.and_then(|i| i.get("indexes")).and_then(|v| v.as_i64()).unwrap_or(0);
+        let circle = info_val.and_then(|i| i.get("circle")).and_then(|v| v.as_i64()).unwrap_or(1);
+        // APP: index = circle + "" + indexes  (string concatenation)
+        let index = format!("{}{}", circle, indexes);
+
+        // start_time = end_time - 10 minutes, "yyyyMMddHHmmss" (QRCodeUtil.createNewQRcode)
+        let start_dt = end_dt - chrono::Duration::minutes(10);
+        let start_time = start_dt.format("%Y%m%d%H%M%S").to_string();
+
+        if let Some(x) = xq {
+            let s = |k: &str| x.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let base = qr_payload::QrFields {
+                card_pwd: s("CardPwd"),
+                lcqx: s("lcqx"),
+                ewm_dy: x.get("ewmCode").and_then(|e| e.get("dy")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                ewm_mj: x.get("ewmCode").and_then(|e| e.get("mj")).and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                fangjian: s("fangjian"),
+                user_id: s("user_id"),
+                call_method: s("call_method"),
+                minutes: hours * 60, // visitor validity = N hours
+            };
+            let vf = qr_payload::VisitorFields {
+                base,
+                index,
+                times: uses.to_string(),
+                start_time,
+            };
+            match qr_payload::build_visitor_payload(&vf, &now) {
+                Ok(p) => qr_content = Some(p),
+                Err(e) => {
+                    warn!("build visitor payload failed: {}", e);
+                    msg = format!("二维码生成失败：{}", e);
+                }
+            }
+        }
+    }
+
+    ok(VisitorResult {
+        ok: success,
+        msg,
+        hours,
+        uses,
+        qr_content,
+        valid_until: Some(yxq_time),
+        upstream,
+    }).into_response()
 }

@@ -357,9 +357,19 @@
   font: var(--k-type-caption);
   color: var(--k-text-dim);
 }
+.s-qr-validity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  margin: calc(var(--k-space-1) * -1) 0 0;
+  font: var(--k-type-caption);
+  color: var(--k-accent-fg, var(--k-text));
+}
+.s-qr-validity svg { width: 1em; height: 1em; flex: none; }
+.s-qr-validity.is-expired { color: #e05b5b; font-weight: 600; }
 .s-qr-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
   gap: var(--k-space-3);
   width: 100%;
   max-width: 20rem;

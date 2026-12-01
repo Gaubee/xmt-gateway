@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -225,14 +225,46 @@ function QrView({
   const [error, setError] = useState("")
   const [copied, setCopied] = useState(false)
   const [showPayload, setShowPayload] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
+
+  // The APP regenerates the payload on every popup open (30-min validity).
+  // We re-request periodically so the code never expires while the page is open.
+  const refresh = useCallback(async () => {
+    setRefreshing(true)
+    try {
+      const d = await api.qr()
+      setQr(d)
+      setError("")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "加载失败")
+    } finally {
+      setRefreshing(false)
+      setNowSec(Math.floor(Date.now() / 1000))
+    }
+  }, [])
 
   useEffect(() => {
-    let alive = true
-    void api.qr().then((d) => { if (alive) setQr(d) }).catch((e) => {
-      if (alive) setError(e instanceof Error ? e.message : "加载失败")
-    })
-    return () => { alive = false }
-  }, [])
+    void refresh()
+    // Re-fetch well before the 30-minute validity expires.
+    const timer = window.setInterval(() => { void refresh() }, 60_000)
+    // Refresh immediately when the tab becomes visible again (user came back).
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh() }
+    document.addEventListener("visibilitychange", onVisible)
+    // 1-second tick for the countdown display.
+    const ticker = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
+    return () => {
+      window.clearInterval(timer)
+      window.clearInterval(ticker)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [refresh])
+
+  // Seconds left before the current payload expires.
+  const remaining = qr
+    ? Math.max(0, qr.generated_at + qr.valid_seconds - nowSec)
+    : 0
+  const expired = !!qr?.qr_content && remaining <= 0
 
   useEffect(() => {
     let alive = true
@@ -306,7 +338,16 @@ function QrView({
               <img src={qrImage} alt="门禁二维码" className="s-qrimg" />
             </div>
             <p className="s-qr-hint">将二维码对准电梯读头扫码区</p>
+            <p className={`s-qr-validity${expired ? " is-expired" : ""}`}>
+              <ClockIcon aria-hidden="true" />
+              {expired
+                ? "二维码已过期，正在刷新…"
+                : `有效剩余 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")} · 自动刷新`}
+            </p>
             <div className="s-qr-actions">
+              <button type="button" className="s-button s-button--quiet" onClick={() => void refresh()} disabled={refreshing}>
+                <QrCodeIcon aria-hidden="true" /> {refreshing ? "刷新中…" : "立即刷新"}
+              </button>
               <a className="s-button s-button--accent" href={qrImage} download="menjin-qrcode.png">
                 <DownloadIcon aria-hidden="true" /> 保存图片
               </a>
@@ -347,6 +388,7 @@ function VisitorView({
   const [uses, setUses] = useState(2)
   const [note, setNote] = useState("")
   const [result, setResult] = useState<VisitorResult | null>(null)
+  const [qrImage, setQrImage] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -354,6 +396,8 @@ function VisitorView({
     e.preventDefault()
     setBusy(true)
     setError("")
+    setResult(null)
+    setQrImage(null)
     try {
       setResult(await api.visitor(hours, uses, note))
     } catch (e) {
@@ -362,6 +406,20 @@ function VisitorView({
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    let alive = true
+    const content = result?.qr_content
+    if (!content) { setQrImage(null); return }
+    void QRCode.toDataURL(content, {
+      width: 720,
+      margin: 2,
+      errorCorrectionLevel: "H",
+    }).then((url) => { if (alive) setQrImage(url) }).catch(() => {
+      if (alive) setQrImage(null)
+    })
+    return () => { alive = false }
+  }, [result])
 
   return (
     <div className="s-page">
@@ -396,12 +454,28 @@ function VisitorView({
           </button>
         </form>
         {error ? <Notice tone="err">{error}</Notice> : null}
-        {result ? (
+        {result && !result.ok ? (
+          <Notice tone="err">{result.msg || "生成失败，请检查上游服务"}</Notice>
+        ) : null}
+        {result && result.ok && result.qr_content && qrImage ? (
           <div className="s-result">
             <Divider />
-            <Text kind="title">{result.msg}</Text>
-            <Text kind="caption" tone="dim">{result.hours} 小时 / {result.uses} 次</Text>
-            <pre className="s-pre">{JSON.stringify(result.upstream, null, 2)}</pre>
+            <Text kind="title">访客二维码已生成</Text>
+            <div className="s-qr">
+              <div className="s-qr-frame">
+                <img src={qrImage} alt="访客二维码" className="s-qrimg" />
+              </div>
+              <p className="s-qr-hint">将二维码对准电梯读头扫码区</p>
+              <p className="s-qr-validity"><ClockIcon aria-hidden="true" />
+                {result.hours} 小时内有效 · 最多 {result.uses} 次
+                {result.valid_until ? ` · 有效至 ${prettyExpiry(result.valid_until)}` : ""}
+              </p>
+              <div className="s-qr-actions">
+                <a className="s-button s-button--accent" href={qrImage} download="visitor-qrcode.png">
+                  <DownloadIcon aria-hidden="true" /> 保存图片
+                </a>
+              </div>
+            </div>
           </div>
         ) : null}
       </section>

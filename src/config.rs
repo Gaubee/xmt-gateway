@@ -38,6 +38,10 @@ pub struct Config {
     pub svc_qrcode: String,
     /// Service name used to save a visitor QR code
     pub svc_visitor_save: String,
+    /// Service used to obtain a visitor index (returns indexes/circle)
+    pub svc_visitor_index: String,
+    /// Secret suffix used by the APP's request signature (SortUtil.getToken)
+    pub sign_secret: String,
 
     // ---- Auth token handling ----
     /// Parameter used to pass the session/token back upstream
@@ -78,6 +82,8 @@ impl Default for Config {
             svc_base_info: "User.GetBaseInfo".to_string(),
             svc_qrcode: "Ajb.GetAjbQrCode".to_string(),
             svc_visitor_save: "Version.SaveVisitorQr".to_string(),
+            svc_visitor_index: "Version.GetVisitorIndex".to_string(),
+            sign_secret: "xiaomentong@AAbbCCddEEff1123".to_string(),
 
             p_token: "userToken".to_string(),
             manual_token_mode: false,

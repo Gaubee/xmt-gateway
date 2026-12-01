@@ -1,4 +1,5 @@
 use crate::config::Config;
+use md5::Digest as Md5Digest;
 use reqwest::{Client, Proxy};
 use serde_json::{json, Value};
 
@@ -128,6 +129,32 @@ impl Upstream {
 
     pub fn qr_page_url(&self, code: &str) -> String {
         format!("{}{}", self.cfg.ewm_url, urlencoding::encode(code))
+    }
+
+    /// APP flow for a visitor QR: `Version.GetVisitorIndex(xqId, yxq_time, lan, token, timestamp)`.
+    /// `token` is `SortUtil.getToken`: parameters sorted by the first letter of
+    /// their name, values concatenated, then timestamp (seconds) + secret, MD5'd.
+    /// For our three params (lan=l, xqId=x, yxq_time=y) the sorted value order is
+    /// lan, xqId, yxq_time.
+    pub async fn get_visitor_index(
+        &self,
+        xq_id: &str,
+        yxq_time: &str,
+    ) -> anyhow::Result<Value> {
+        let lan = self.cfg.lan.as_str();
+        let ts = chrono::Utc::now().timestamp().to_string();
+        let sign_input = format!("{}{}{}{}{}", lan, xq_id, yxq_time, ts, self.cfg.sign_secret);
+        let mut hasher = md5::Md5::new();
+        hasher.update(sign_input.as_bytes());
+        let token = format!("{:x}", hasher.finalize());
+        let extra = vec![
+            ("xqId", xq_id.to_string()),
+            ("yxq_time", yxq_time.to_string()),
+            ("lan", lan.to_string()),
+            ("token", token),
+            ("timestamp", ts),
+        ];
+        self.call(&self.cfg.svc_visitor_index, &extra).await
     }
 }
 

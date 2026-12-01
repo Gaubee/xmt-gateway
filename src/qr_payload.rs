@@ -179,6 +179,93 @@ pub fn build_payload(f: &QrFields, now: &chrono::DateTime<chrono::Local>) -> any
     Ok(format!("${}*{}\r\n", payload_core, checksum))
 }
 
+/// Extra fields that the APP adds for a VISITOR QR payload.
+///
+/// Reverse engineered from `VisitorQRCodeFragment` -> `ShowVisitorQrcodeFragment`
+/// -> `QRCodeUtil.createNewQRcode` -> `MessegeUtil.createNewQRcodeOther`.
+///
+/// A visitor QR uses the same `$OPEN,...` protocol as a resident QR, but:
+///   * field 5 is a START time (`sTime`) instead of the literal "0",
+///     derived from the visitor index response's `yxq_time` minus 10 minutes;
+///   * field 6 is the END time (`now + minutes`);
+///   * fields 7-9 carry `index`, `times`, `"N"` instead of `userId, N, N`;
+///   * the APP uppercases the whole payload before computing MD5.
+#[derive(Debug, Clone)]
+pub struct VisitorFields {
+    pub base: QrFields,
+    /// Visitor index returned by `Version.GetVisitorIndex`, as `circle + indexes`.
+    pub index: String,
+    /// Number of allowed uses.
+    pub times: String,
+    /// Start time string (yyyyMMddHHmmss) = (end_time - 10 minutes).
+    pub start_time: String,
+}
+
+/// Build a visitor QR payload, e.g.
+/// `$OPEN,020004,1001,1,0,2612010020,2612010154,126243,2,N,XXXX*CS`
+pub fn build_visitor_payload(f: &VisitorFields, now: &chrono::DateTime<chrono::Local>) -> anyhow::Result<String> {
+    let psw = decrypt_card_pwd(&f.base.card_pwd)?;
+    let minutes = if f.base.minutes > 0 { f.base.minutes } else { 30 };
+
+    let prefix = if f.base.call_method.is_empty() || f.base.call_method == "0" {
+        "2"
+    } else {
+        f.base.call_method.as_str()
+    };
+    let floor_open = floor_open_num_str(prefix, &f.base.lcqx);
+    let p_elev = num_to_hex(&f.base.ewm_dy);
+    let p_door = if f.base.ewm_mj.is_empty() {
+        "0".to_string()
+    } else {
+        num_to_hex(&f.base.ewm_mj)
+    };
+
+    // APP visitor branch: sTime (start) is provided, so createNewQRcodeOther
+    // appends BOTH start.substring(2,12) and end.substring(2,12).
+    let start_field = if f.start_time.len() >= 12 {
+        f.start_time[2..12].to_string()
+    } else {
+        String::new()
+    };
+    // QRCodeUtil.createNewQRcode: index = Integer.parseInt(index) + 10
+    let index_plus10 = f.index.parse::<i64>().map(|n| (n + 10).to_string())
+        .unwrap_or_else(|_| f.index.clone());
+
+    let mut body = String::new();
+    body.push_str(&floor_open);
+    body.push(',');
+    body.push_str(&f.base.fangjian);
+    body.push(',');
+    body.push_str(&p_elev);
+    body.push(',');
+    body.push_str(&p_door);
+    body.push(',');
+    body.push_str(&start_field);
+    body.push(',');
+    body.push_str(&end_time_field(now, minutes));
+    body.push(',');
+    body.push_str(&index_plus10);
+    body.push(',');
+    body.push_str(&f.times);
+    body.push_str(",N");
+
+    let sign_input = format!(
+        "{}{}{}",
+        psw.replace(' ', "").to_uppercase(),
+        "0000",
+        body
+    )
+    .to_uppercase();
+    let mut hasher = md5::Md5::new();
+    hasher.update(sign_input.as_bytes());
+    let sign = format!("{:x}", hasher.finalize()).to_uppercase();
+    let sign16 = sign[0..16].to_string();
+
+    let payload_core = format!("OPEN,{},{}", body, sign16);
+    let checksum = new_check_sum(&payload_core);
+    Ok(format!("${}*{}\r\n", payload_core.to_uppercase(), checksum))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

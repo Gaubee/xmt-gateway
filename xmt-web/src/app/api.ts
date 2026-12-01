@@ -41,6 +41,9 @@ export type QrData = {
   ewm_code: string | null
   /** Raw payload encoded into the QR image on the client side. */
   qr_content: string | null
+  /** When the payload was generated (Unix seconds) and its validity window. */
+  generated_at: number
+  valid_seconds: number
   qr_url: string | null
   floors: string[]
   display_name: string
@@ -60,6 +63,9 @@ export type VisitorResult = {
   msg: string
   hours: number
   uses: number
+  /** Raw payload to encode into the visitor QR image. */
+  qr_content: string | null
+  valid_until: string | null
   upstream: unknown
 }
 
