@@ -1,6 +1,7 @@
 use crate::config::Config;
 use md5::Digest as Md5Digest;
 use reqwest::{Client, Proxy};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]
@@ -24,7 +25,7 @@ pub struct LoginResult {
     pub info: UserInfo,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UserInfo {
     pub raw: Value,
     pub ewm_code: Option<String>,

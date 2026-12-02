@@ -39,8 +39,13 @@ CONFIG=config.toml ./target/release/xmt-gateway
 
 ```bash
 cp config.example.toml config.toml   # 填入强访问密码
+mkdir -p data                         # 会话缓存目录（自动登录用）
 docker compose up -d                  # 自动拉取镜像
 ```
+
+> **自动登录**：登录会话写入持久化 Cookie（`session_hours`，默认 24h），登录信息同时落盘到 `data/info_cache.json`（权限 0600）。因此关闭浏览器重开、甚至服务重启/镜像升级后，只要在有效期内都会自动恢复登录和二维码，无需重新输入账号密码。`docker-compose.yml` 已把 `./data` 挂进容器，务必保留该卷，否则升级容器时缓存会丢失。
+
+> **PWA / 打开速度**：前端是可安装的 PWA，二维码库在启动时异步预加载（不阻塞自动登录，进入二维码页即秒开）。Service Worker 采用版本化预缓存 + `skipWaiting`/`clientsClaim`：每次发布新版本会原子替换旧缓存、并自动把已打开的页面切到新版本（在后台或下次打开时），不会卡在旧缓存。前置 nginx 对带哈希的静态资源做长缓存、对 `sw.js`/`index.html`/`/api/` 禁用缓存。
 
 镜像源：GHCR `ghcr.io/gaubee/xmt-gateway:latest`。若服务器直连 `ghcr.io` 拉层出现 `TLS handshake timeout`（国内网络常见），把 `docker-compose.yml` 里的镜像前缀换成南大 GHCR 加速源 `ghcr.nju.edu.cn/gaubee/xmt-gateway:latest`（该源同步公开镜像，速度与稳定性更好）。GHCR 包需设为 public 才能匿名拉取。
 

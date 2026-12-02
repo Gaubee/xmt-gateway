@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1c1a19"/>
+  <g fill="none" stroke="#f5f2ed" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <!-- door frame -->
+    <path d="M150 396V132a20 20 0 0 1 20-20h174a20 20 0 0 1 20 20v264"/>
+    <path d="M118 396h276"/>
+    <!-- door handle -->
+    <circle cx="298" cy="262" r="12" fill="#f5f2ed" stroke="none"/>
+  </g>
+  <!-- QR-like accent -->
+  <g fill="#e8693f">
+    <rect x="196" y="180" width="36" height="36" rx="6"/>
+    <rect x="244" y="180" width="36" height="36" rx="6"/>
+    <rect x="196" y="228" width="36" height="36" rx="6"/>
+    <rect x="280" y="228" width="24" height="24" rx="5"/>
+    <rect x="244" y="276" width="36" height="36" rx="6"/>
+    <rect x="292" y="300" width="24" height="24" rx="5"/>
+  </g>
+</svg>

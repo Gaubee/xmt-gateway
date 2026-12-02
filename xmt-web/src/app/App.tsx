@@ -13,11 +13,15 @@ import {
   ShieldCheckIcon,
   TicketIcon,
 } from "lucide-react"
-import QRCode from "qrcode"
 import { Divider, Spinner, Stage, Text } from "../system"
 import { api, type LoginInfo, type Me, type QrData, type VisitorResult } from "./api"
+import { preloadQR, renderQR } from "./qr"
 import { Notice, PasswordField, TextField } from "./ui"
 import "./app.css"
+
+// Kick off the QR library download at module load, in parallel with the
+// auto-login request below. It never blocks login or first paint.
+preloadQR()
 
 type View = "loading" | "login" | "qr" | "visitor"
 
@@ -270,7 +274,7 @@ function QrView({
     let alive = true
     const content = qr?.qr_content
     if (!content) { setQrImage(null); return }
-    void QRCode.toDataURL(content, {
+    void renderQR(content, {
       width: 720,
       margin: 2,
       errorCorrectionLevel: "H",
@@ -411,7 +415,7 @@ function VisitorView({
     let alive = true
     const content = result?.qr_content
     if (!content) { setQrImage(null); return }
-    void QRCode.toDataURL(content, {
+    void renderQR(content, {
       width: 720,
       margin: 2,
       errorCorrectionLevel: "H",

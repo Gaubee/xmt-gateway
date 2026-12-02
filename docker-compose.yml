@@ -6,9 +6,13 @@ services:
     restart: always
     environment:
       CONFIG: /app/config.toml
+      CACHE_PATH: /app/data/info_cache.json
       RUST_LOG: info
     volumes:
       - ./config.toml:/app/config.toml:ro
+      # Persist login info so a valid session cookie keeps working across
+      # container restarts / image upgrades (auto-login).
+      - ./data:/app/data
     ports:
       # Only reachable from localhost; the edge nginx reverse-proxies here.
       - "127.0.0.1:3100:3000"

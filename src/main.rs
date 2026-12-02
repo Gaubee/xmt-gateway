@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use session::Session;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tower_cookies::{cookie::SameSite, Cookie, CookieManagerLayer, Cookies};
 use tracing::{info, warn};
@@ -30,6 +31,45 @@ struct AppState {
     /// Caches the user info returned at login (keyed by account) so /qr does
     /// not need to re-fetch from upstream (those endpoints return 2001).
     info_cache: Arc<Mutex<HashMap<String, upstream::UserInfo>>>,
+    /// Path to the on-disk cache. Persisting it lets a valid session cookie
+    /// keep working after a server restart (auto-login recovers the QR too).
+    cache_path: PathBuf,
+}
+
+/// Persist the whole info cache to a JSON file. Called after each login and
+/// on startup load. The file holds sensitive data (encrypted CardPwd + token),
+/// so it is written with 0600 permissions and must live outside version control.
+fn save_info_cache(path: &PathBuf, cache: &HashMap<String, upstream::UserInfo>) {
+    if let Some(dir) = path.parent() {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            warn!("create cache dir failed: {}", e);
+            return;
+        }
+    }
+    match serde_json::to_vec(cache) {
+        Ok(bytes) => {
+            if let Err(e) = std::fs::write(path, bytes) {
+                warn!("write info cache failed: {}", e);
+                return;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+        Err(e) => warn!("serialize info cache failed: {}", e),
+    }
+}
+
+fn load_info_cache(path: &PathBuf) -> HashMap<String, upstream::UserInfo> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            warn!("parse info cache failed, starting empty: {}", e);
+            HashMap::new()
+        }),
+        Err(_) => HashMap::new(),
+    }
 }
 
 #[derive(Serialize)]
@@ -60,6 +100,17 @@ async fn main() -> anyhow::Result<()> {
     let cfg_path = std::env::var("CONFIG").unwrap_or_else(|_| "config.toml".to_string());
     let cfg = Config::load(&cfg_path)?;
     let listen = cfg.listen.clone();
+    // Where to persist the login info cache. Override via CACHE_PATH so the
+    // container can bind-mount a durable volume (single shared user store).
+    let cache_path = std::env::var("CACHE_PATH").map(PathBuf::from).unwrap_or_else(|_| {
+        Path::new(&cfg_path)
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("data")
+            .join("info_cache.json")
+    });
+    let info_cache = load_info_cache(&cache_path);
+    info!("loaded {} cached user session(s)", info_cache.len());
 
     let secret = {
         let mut s = cfg.access_password.clone();
@@ -74,7 +125,8 @@ async fn main() -> anyhow::Result<()> {
         cfg: Arc::new(cfg),
         api: Arc::new(Upstream::new(Config::load(&cfg_path)?)),
         secret: Arc::new(secret),
-        info_cache: Arc::new(Mutex::new(HashMap::new())),
+        info_cache: Arc::new(Mutex::new(info_cache)),
+        cache_path,
     };
 
     // Frontend is served from the same origin (Rust serves dist/), and the Vite
@@ -134,11 +186,15 @@ fn require_auth(st: &AppState, cookies: &Cookies) -> Result<Session, Response> {
 
 fn set_cookie(cookies: &Cookies, st: &AppState, sess: &Session) {
     let val = session::encode(sess, &st.secret);
+    // Persistent cookie (max-age): survives browser restarts so auto-login can
+    // restore the session without asking for the account/password again.
+    let max_age = time::Duration::seconds(st.cfg.session_hours * 3600);
     cookies.add(
         Cookie::build((COOKIE, val))
             .http_only(true)
             .path("/")
             .same_site(SameSite::Lax)
+            .max_age(max_age)
             .into(),
     );
 }
@@ -207,10 +263,12 @@ async fn login(
         return err(StatusCode::UNAUTHORIZED, &format!("登录失败：{}", msg));
     }
 
-    // Cache user info for the /qr endpoint.
+    // Cache user info for the /qr endpoint, and persist it so a valid cookie
+    // still yields a QR code after a server/container restart.
     if let Some(ui) = user_info {
         if let Ok(mut c) = st.info_cache.lock() {
             c.insert(account.clone(), ui);
+            save_info_cache(&st.cache_path, &c);
         }
     }
 
