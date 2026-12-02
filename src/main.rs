@@ -4,8 +4,8 @@ mod session;
 mod qr_payload;
 
 use axum::{
-    extract::{Form, State},
-    http::{header::SET_COOKIE, StatusCode},
+    extract::State,
+    http::{header::CACHE_CONTROL, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Json, Response},
     routing::{get, post},
     Router,
@@ -143,6 +143,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .nest("/api", api_routes)
         .layer(CookieManagerLayer::new())
+        .layer(axum::middleware::from_fn(no_cache_api))
         .fallback(serve_spa);
 
     info!("listening on {}", listen);
@@ -153,25 +154,63 @@ async fn main() -> anyhow::Result<()> {
 
 async fn health() -> &'static str { "ok" }
 
+/// Ensure API responses are never cached by browsers/proxies — sessions and
+/// QR payloads are time-sensitive.
+async fn no_cache_api(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let is_api = req.uri().path().starts_with("/api/");
+    let mut resp = next.run(req).await;
+    if is_api {
+        resp.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    resp
+}
+
 /// Serve the compiled frontend (dist/) with SPA fallback. In dev, Vite handles this.
 async fn serve_spa(uri: axum::http::Uri) -> Response {
     let path = uri.path();
     let dist = std::path::Path::new("dist");
-    let candidate = if path == "/" || !path.contains('.') {
+    let is_spa = path == "/" || !path.contains('.');
+    let candidate = if is_spa {
         dist.join("index.html")
     } else {
         dist.join(path.trim_start_matches('/'))
     };
     match tokio::fs::read(&candidate).await {
         Ok(bytes) => {
-            let content_type = if candidate.to_string_lossy().ends_with(".js") {
+            let name = candidate.to_string_lossy().to_lowercase();
+            let content_type = if name.ends_with(".js") {
                 "application/javascript"
-            } else if candidate.to_string_lossy().ends_with(".css") {
+            } else if name.ends_with(".css") {
                 "text/css"
-            } else if candidate.to_string_lossy().ends_with(".svg") {
+            } else if name.ends_with(".svg") {
                 "image/svg+xml"
+            } else if name.ends_with(".woff2") {
+                "font/woff2"
+            } else if name.ends_with(".png") {
+                "image/png"
+            } else if name.ends_with(".webmanifest") {
+                "application/manifest+json"
             } else { "text/html; charset=utf-8" };
-            ([(axum::http::header::CONTENT_TYPE, content_type)], bytes).into_response()
+
+            // Cache policy is set HERE (not via nginx add_header, which is
+            // skipped when the server block uses `if`). This is authoritative
+            // regardless of the reverse proxy layer.
+            //  - sw.js / manifest / app shell must revalidate so new deploys
+            //    are discovered and stale service-worker caches never stick;
+            //  - hashed /assets/ files can be cached forever (content hash in
+            //    the filename changes on every build).
+            let cache = if path.contains("/assets/") && !is_spa {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache, no-store, must-revalidate"
+            };
+            let mut headers = HeaderMap::new();
+            headers.insert(axum::http::header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+            headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache));
+            (headers, bytes).into_response()
         }
         Err(_) => (StatusCode::NOT_FOUND, "Frontend not built. Run `npm run build` in xmt-web, or use Vite dev server.").into_response(),
     }

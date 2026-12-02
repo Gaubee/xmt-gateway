@@ -11,7 +11,7 @@
 use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
 use base64::Engine;
 use md5::Digest as Md5Digest;
-use sha2::{Digest as Sha2Digest, Sha256};
+use sha2::Sha256;
 
 type Aes256CbcDec = cbc::Decryptor<aes::Aes256>;
 
